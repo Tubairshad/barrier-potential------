@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quantum Tunneling Simulation</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0f0f1b; color: white; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 20px; }
+        canvas { background-color: #1a1a2e; border: 2px solid #3a3a5e; border-radius: 8px; box-shadow: 0 0 20px rgba(0, 255, 255, 0.2); }
+        .controls { display: flex; gap: 20px; margin-top: 20px; background: #16213e; padding: 15px; border-radius: 8px; }
+        .control-group { display: flex; flex-direction: column; align-items: center; }
+        input[type=range] { cursor: pointer; }
+        button { margin-top: 20px; padding: 10px 20px; background-color: #0f3460; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+        button:hover { background-color: #e94560; }
+    </style>
+</head>
+<body>
+
+    <h2>Quantum Potential Barrier (Tunneling)</h2>
+    <canvas id="simCanvas" width="800" height="400"></canvas>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>Particle Energy (E): <span id="eVal">50</span></label>
+            <input type="range" id="energy" min="10" max="100" value="50">
+        </div>
+        <div class="control-group">
+            <label>Barrier Height (V₀): <span id="vVal">70</span></label>
+            <input type="range" id="v0" min="10" max="150" value="70">
+        </div>
+        <div class="control-group">
+            <label>Barrier Width: <span id="wVal">40</span></label>
+            <input type="range" id="width" min="10" max="100" value="40">
+        </div>
+    </div>
+    <button onclick="resetSimulation()">Fire Particle!</button>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let energyInput = document.getElementById('energy');
+    let v0Input = document.getElementById('v0');
+    let widthInput = document.getElementById('width');
+    
+    let time = 0;
+    let wavePos = 100;
+    let isSplitting = false;
+    let reflectionAmp = 0;
+    let transmissionAmp = 0;
+    
+    const waveWidth = 40; // Spread of the Gaussian packet
+    const k = 0.5; // Wave number
+
+    function updateLabels() {
+        document.getElementById('eVal').innerText = energyInput.value;
+        document.getElementById('vVal').innerText = v0Input.value;
+        document.getElementById('wVal').innerText = widthInput.value;
+    }
+
+    energyInput.oninput = updateLabels;
+    v0Input.oninput = updateLabels;
+    widthInput.oninput = updateLabels;
+
+    function resetSimulation() {
+        time = 0;
+        wavePos = 100;
+        isSplitting = false;
+    }
+
+    function calculateTransmission(E, V, w) {
+        // Simplified Quantum Tunneling calculation
+        if (E < V) {
+            let kappa = Math.sqrt(V - E) * 0.1;
+            let T = Math.exp(-2 * kappa * (w * 0.1));
+            return Math.max(0.05, T); // Keep a tiny bit visible for effect
+        } else {
+            return 0.95; // Mostly goes over
+        }
+    }
+
+    function drawGaussian(xCenter, amplitude, phaseDir) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#00ffff';
+        ctx.lineWidth = 3;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#00ffff';
+        
+        for (let x = 0; x < canvas.width; x++) {
+            let envelope = amplitude * Math.exp(-Math.pow(x - xCenter, 2) / (2 * Math.pow(waveWidth, 2)));
+            let oscillation = Math.cos(k * x - phaseDir * time * 0.2);
+            let y = 200 - (envelope * oscillation * 100);
+            
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0; // reset
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        let E = parseFloat(energyInput.value);
+        let V0 = parseFloat(v0Input.value);
+        let W = parseFloat(widthInput.value);
+        let barrierStart = 400 - W/2;
+        let barrierEnd = 400 + W/2;
+
+        // Draw Energy Line
+        ctx.strokeStyle = "rgba(0, 255, 0, 0.5)";
+        ctx.setLineDash([5, 5]);
+        let energyY = 400 - (E * 2);
+        ctx.beginPath(); ctx.moveTo(0, energyY); ctx.lineTo(800, energyY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#00ff00";
+        ctx.fillText("Energy Level (E)", 10, energyY - 10);
+
+        // Draw Barrier
+        let barrierY = 400 - (V0 * 2);
+        ctx.fillStyle = "rgba(233, 69, 96, 0.6)";
+        ctx.fillRect(barrierStart, barrierY, W, 400 - barrierY);
+        ctx.fillStyle = "#e94560";
+        ctx.fillText("Barrier (V₀)", barrierStart, barrierY - 10);
+
+        // Physics Logic
+        let speed = E * 0.05;
+        
+        if (!isSplitting) {
+            wavePos += speed;
+            drawGaussian(wavePos, 1, 1);
+            
+            if (wavePos >= barrierStart) {
+                isSplitting = true;
+                let T_prob = calculateTransmission(E, V0, W);
+                transmissionAmp = T_prob;
+                reflectionAmp = 1 - T_prob;
+            }
+        } else {
+            // Reflected wave (travels left)
+            let refPos = barrierStart - (time * speed);
+            drawGaussian(refPos, reflectionAmp, -1);
+            
+            // Transmitted wave (travels right)
+            let transPos = barrierEnd + (time * speed);
+            if (transPos < 800) {
+                drawGaussian(transPos, transmissionAmp, 1);
+            }
+            time++;
+        }
+
+        requestAnimationFrame(animate);
+    }
+    animate();
+</script>
+</body>
+</html>
